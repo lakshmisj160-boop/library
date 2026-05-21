@@ -1,0 +1,6 @@
+{
+  "name": "Library Management System",
+  "description": "A comprehensive system for librarians and members to manage book inventories, issue and return records, member profiles, and fine calculations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
