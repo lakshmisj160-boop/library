@@ -145,7 +145,7 @@ export default function UserManagement({ users, issues, books, onAddUser }: User
         <form
           id="user-add-form"
           onSubmit={handleCreate}
-          className="bg-gray-50 border border-gray-200 rounded-xl p-5 shadow-xs animate-fade-in"
+          className="bg-gradient-to-br from-indigo-50/70 via-white to-purple-50/70 border border-indigo-200/50 rounded-xl p-5 shadow-xs animate-fade-in"
         >
           <div className="flex items-center justify-between border-b border-gray-200 pb-3 mb-4">
             <h3 className="font-medium text-gray-950 flex items-center gap-1.5 text-base">

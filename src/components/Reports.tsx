@@ -4,8 +4,10 @@
  */
 
 import { useState } from 'react';
-import { Book, IssueRecord } from '../types';
-import { FileText, Award, DollarSign, Layers, CheckCircle, HelpCircle, User, PieChart as PieIcon, BarChart2 } from 'lucide-react';
+import { Book, IssueRecord, EmailLog } from '../types';
+import { FileText, Award, DollarSign, Layers, CheckCircle, HelpCircle, User, PieChart as PieIcon, BarChart2, Mail, Clock, TrendingUp, Calendar } from 'lucide-react';
+import { getEmailLogs, saveEmailLogs, getSystemDate, computeFine } from '../data';
+import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Bar } from 'recharts';
 
 interface ReportsProps {
   books: Book[];
@@ -14,7 +16,76 @@ interface ReportsProps {
 }
 
 export default function Reports({ books, users, issues }: ReportsProps) {
-  const [activeReportTab, setActiveReportTab] = useState<'Overview' | 'Availability' | 'Issued' | 'Fines'>('Overview');
+  const [activeReportTab, setActiveReportTab] = useState<'Overview' | 'Availability' | 'Issued' | 'Fines' | 'Email Logs'>('Overview');
+  const [selectedMail, setSelectedMail] = useState<EmailLog | null>(null);
+  const emailLogs = getEmailLogs();
+
+  // Fine Trend Chart configs & computations
+  const [fineChartMode, setFineChartMode] = useState<'incremental' | 'cumulative'>('incremental');
+  const activeSystemDate = getSystemDate();
+
+  // Generate 30-day chronological dataset of library fines
+  const generateFineHistory = () => {
+    const history = [];
+    const current = new Date(activeSystemDate);
+
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(current);
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split('T')[0];
+
+      // Cumulative Pool (total fine outstanding on dateStr)
+      const cumulativePool = issues.reduce((sum, issue) => {
+        if (issue.issueDate > dateStr) return sum;
+
+        if (issue.status === 'Issued') {
+          return sum + computeFine(issue.dueDate, null, dateStr);
+        } else {
+          const retDate = issue.returnDate || '';
+          if (retDate && retDate <= dateStr) {
+            return sum + issue.fineAmount;
+          } else {
+            return sum + computeFine(issue.dueDate, null, dateStr);
+          }
+        }
+      }, 0);
+
+      // Incremental Accrual adding Rs.10 per book past its dueDate on dateStr
+      const incrementalAccrual = issues.reduce((sum, issue) => {
+        if (dateStr <= issue.dueDate) return sum;
+        if (issue.issueDate > dateStr) return sum;
+
+        let activeOverdue = false;
+        if (issue.status === 'Issued') {
+          activeOverdue = true;
+        } else {
+          const retDate = issue.returnDate || '';
+          activeOverdue = !retDate || dateStr <= retDate;
+        }
+
+        return sum + (activeOverdue ? 10 : 0);
+      }, 0);
+
+      // Formatting UTC calendar label, e.g., "May 12"
+      const dateObj = new Date(dateStr);
+      const label = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+      history.push({
+        date: dateStr,
+        label,
+        incremental: incrementalAccrual,
+        cumulative: cumulativePool,
+      });
+    }
+    return history;
+  };
+
+  const fineHistoryData = generateFineHistory();
+
+  // Metadata summaries for dashboard indicators
+  const totalIncrementalAllDays = fineHistoryData.reduce((acc, h) => acc + h.incremental, 0);
+  const peakIncremental = Math.max(...fineHistoryData.map(h => h.incremental));
+  const peakCumulative = Math.max(...fineHistoryData.map(h => h.cumulative));
 
   // Stats
   const totalBookCount = books.reduce((acc, b) => acc + b.quantity, 0);
@@ -136,10 +207,10 @@ export default function Reports({ books, users, issues }: ReportsProps) {
 
       {/* Navigation for report types */}
       <div className="flex border-b border-gray-200">
-        {(['Overview', 'Availability', 'Issued', 'Fines'] as const).map((tab) => (
+        {(['Overview', 'Availability', 'Issued', 'Fines', 'Email Logs'] as const).map((tab) => (
           <button
             key={tab}
-            id={`report-tab-btn-${tab.toLowerCase()}`}
+            id={`report-tab-btn-${tab.toLowerCase().replace(/\s+/g, '-')}`}
             onClick={() => setActiveReportTab(tab)}
             className={`py-2.5 px-4 font-semibold text-xs uppercase tracking-wider -mb-px transition-colors cursor-pointer border-b-2 ${
               activeReportTab === tab
@@ -147,7 +218,7 @@ export default function Reports({ books, users, issues }: ReportsProps) {
                 : 'border-transparent text-gray-500 hover:text-gray-800'
             }`}
           >
-            {tab === 'Overview' ? 'Analytics Visualizer' : `${tab} Report`}
+            {tab === 'Overview' ? 'Analytics Visualizer' : tab === 'Email Logs' ? 'Email Alerts Sentinel' : `${tab} Report`}
           </button>
         ))}
       </div>
@@ -156,7 +227,8 @@ export default function Reports({ books, users, issues }: ReportsProps) {
       <div className="bg-white border border-gray-150 rounded-xl p-5 shadow-xs">
         {/* OVERVIEW MODULE: Visual graphs via dynamic SVGs */}
         {activeReportTab === 'Overview' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-fade-in">
+          <div className="space-y-6 animate-fade-in">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Left Box: Category Distribution Chart */}
             <div className="border border-gray-150 rounded-xl p-5 bg-gray-50/50">
               <h3 className="font-bold text-gray-800 text-sm mb-4 flex items-center gap-1.5">
@@ -246,6 +318,143 @@ export default function Reports({ books, users, issues }: ReportsProps) {
                 </p>
               </div>
             </div>
+          </div>
+
+          {/* Fine Trends Recharts Dashboard Card */}
+          <div className="border border-gray-150 rounded-xl p-5 bg-gray-50/30 flex flex-col space-y-4">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-2 border-b border-gray-155">
+              <div className="text-left">
+                <h3 className="font-extrabold text-gray-800 text-sm flex items-center gap-1.5">
+                  <TrendingUp className="w-4 h-4 text-indigo-600" /> Fine Trends & Accrual Velocity (Last 30 Days)
+                </h3>
+                <p className="text-[11px] text-gray-500">
+                  Interactive temporal view comparing simulated fine accumulations (based on system date: <strong>{activeSystemDate}</strong>)
+                </p>
+              </div>
+
+              {/* Toggle controls */}
+              <div className="flex bg-gray-100 p-0.5 rounded-lg border border-gray-200 text-[10px] font-bold shrink-0 self-end sm:self-center">
+                <button
+                  type="button"
+                  onClick={() => setFineChartMode('incremental')}
+                  className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                    fineChartMode === 'incremental'
+                      ? 'bg-white text-indigo-700 shadow-xs'
+                      : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  New Daily Accruals
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFineChartMode('cumulative')}
+                  className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                    fineChartMode === 'cumulative'
+                      ? 'bg-white text-rose-700 shadow-xs'
+                      : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  Cumulative Outstanding
+                </button>
+              </div>
+            </div>
+
+            {/* Recharts Bar Chart Area */}
+            <div className="w-full h-[260px] pt-1">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={fineHistoryData}
+                  margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" strokeOpacity={0.5} />
+                  <XAxis
+                    dataKey="label"
+                    fontSize={9}
+                    tickLine={false}
+                    axisLine={false}
+                    stroke="#888888"
+                  />
+                  <YAxis
+                    fontSize={9}
+                    tickLine={false}
+                    axisLine={false}
+                    stroke="#888888"
+                    tickFormatter={(value) => `Rs. ${value}`}
+                  />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(79, 70, 229, 0.04)' }}
+                    contentStyle={{
+                      background: '#1e1b4b',
+                      borderRadius: '0.75rem',
+                      border: 'none',
+                      color: '#ffffff',
+                      fontSize: '11px',
+                      padding: '10px 14px',
+                      boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
+                    }}
+                    labelClassName="font-mono text-indigo-300 font-bold"
+                  />
+                  <Bar
+                    dataKey={fineChartMode === 'incremental' ? 'incremental' : 'cumulative'}
+                    name={fineChartMode === 'incremental' ? 'New Fines Accrued' : 'Cumulative Pool'}
+                    fill={fineChartMode === 'incremental' ? '#4f46e5' : '#e11d48'}
+                    radius={[4, 4, 0, 0]}
+                    barSize={20}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* Statistical Bento-pills */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+              {fineChartMode === 'incremental' ? (
+                <>
+                  <div className="p-3 bg-white rounded-xl border border-gray-150 text-left">
+                    <span className="text-[9px] uppercase font-black tracking-widest text-gray-400">Selected Interval Accruals</span>
+                    <p className="text-base font-extrabold text-indigo-750 font-mono mt-0.5">Rs. {totalIncrementalAllDays}</p>
+                    <p className="text-[10px] text-gray-500 mt-1">Total new overdue charges accumulated during the last 30 days</p>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-gray-150 text-left">
+                    <span className="text-[9px] uppercase font-black tracking-widest text-gray-400">Peak Overdue Day Accrual</span>
+                    <p className="text-base font-extrabold text-indigo-750 font-mono mt-0.5">Rs. {peakIncremental}</p>
+                    <p className="text-[10px] text-gray-400 mt-1">Maximum single-day penalties added to circulation ledger</p>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-gray-150 text-left">
+                    <span className="text-[9px] uppercase font-black tracking-widest text-gray-400">Active Accrual Status</span>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="text-base font-extrabold text-indigo-750 font-mono">Rs. {fineHistoryData[29].incremental}</span>
+                      <span className={`text-[10px] px-1.5 py-0.2 rounded font-bold ${
+                        fineHistoryData[29].incremental > 0 ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'
+                      }`}>
+                        {fineHistoryData[29].incremental > 0 ? '⚠️ Overdues Tick' : '✅ Standard status'}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-gray-400 mt-1">Current daily accrual speed based on active overdue checkouts</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="p-3 bg-white rounded-xl border border-gray-150 text-left">
+                    <span className="text-[9px] uppercase font-black tracking-widest text-gray-400">Current Outstanding Pool</span>
+                    <p className="text-base font-extrabold text-rose-750 font-mono mt-0.5">Rs. {cumulativeFines}</p>
+                    <p className="text-[10px] text-gray-500 mt-1">Current total accumulated library dues from active and historical issues</p>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-gray-150 text-left">
+                    <span className="text-[9px] uppercase font-black tracking-widest text-gray-400">30-Day Ledger Peak</span>
+                    <p className="text-base font-extrabold text-rose-750 font-mono mt-0.5">Rs. {peakCumulative}</p>
+                    <p className="text-[10px] text-gray-405 mt-1">Highest outstanding total fine liabilities reached in the past 30 days</p>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-gray-150 text-left">
+                    <span className="text-[9px] uppercase font-black tracking-widest text-gray-400">Accumulation Coefficient</span>
+                    <p className="text-base font-extrabold text-rose-750 font-mono mt-0.5">
+                      {cumulativeFines > 0 ? `${(cumulativeFines / Math.max(1, totalBookCount)).toFixed(1)} Rs/vol` : 'Rs. 0'}
+                    </p>
+                    <p className="text-[10px] text-gray-455 mt-1">Average administrative liability spread across catalog capacity</p>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
           </div>
         )}
 
@@ -467,6 +676,152 @@ export default function Reports({ books, users, issues }: ReportsProps) {
                 </table>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* EMAIL SENTINEL NOTIFICATION SERVICE AUDIT */}
+        {activeReportTab === 'Email Logs' && (
+          <div className="space-y-4 animate-fade-in text-xs">
+            <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-4 flex gap-3 text-indigo-950 items-start">
+              <Mail className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-indigo-900">How the Automatic Email Service Works:</p>
+                <p className="text-[11px] text-indigo-850 mt-1 leading-relaxed">
+                  The Athens Sentinel system scans outstanding circulations continuously. Every time the simulated library clock advances, the engine evaluates outstanding items:
+                </p>
+                <ul className="list-disc list-inside mt-1.5 space-y-1 text-[11px] text-indigo-805 font-medium">
+                  <li><strong>⏰ Approaching Due Reminder:</strong> Autogenerated 0 to 3 days prior to the return due date.</li>
+                  <li><strong>⚠️ Overdue warning Alert:</strong> Autogenerated immediately once the clock progresses beyond the due date.</li>
+                  <li><strong>🔒 Anti-Spam protection:</strong> Logs are tracked using a deterministic token identifier to guarantee that exactly one notice is sent per member checkout event.</li>
+                </ul>
+              </div>
+            </div>
+
+            {emailLogs.length > 0 ? (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
+                
+                {/* Left Side: Index list (5 cols) */}
+                <div className="lg:col-span-5 space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
+                  <div className="flex justify-between items-center pb-1">
+                    <p className="font-bold text-gray-400 uppercase tracking-wider text-[10px]">Alert Logs ({emailLogs.length})</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        saveEmailLogs([]);
+                        setSelectedMail(null);
+                      }}
+                      className="text-[10px] text-rose-600 hover:text-rose-800 font-bold uppercase transition-colors hover:underline cursor-pointer"
+                    >
+                      Purge Logs History
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {emailLogs.map((log: EmailLog) => {
+                      const isOverdue = log.subject.includes('OVERDUE');
+                      const isSelected = selectedMail?.id === log.id;
+                      return (
+                        <div
+                          key={log.id}
+                          onClick={() => setSelectedMail(log)}
+                          className={`p-3.5 border rounded-xl cursor-pointer text-left transition-all duration-150 relative overflow-hidden ${
+                            isSelected
+                              ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                              : 'bg-gray-50/50 border-gray-150 hover:bg-white hover:shadow-xs text-gray-750'
+                          }`}
+                        >
+                          <div className={`absolute top-0 bottom-0 left-0 w-1 ${isOverdue ? 'bg-rose-500' : 'bg-amber-400'}`} />
+                          
+                          <div className="flex justify-between items-start gap-2 pl-1">
+                            <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded ${
+                              isSelected
+                                ? 'bg-white/20 text-white'
+                                : isOverdue
+                                ? 'bg-rose-50 text-rose-700'
+                                : 'bg-amber-50 text-amber-800'
+                            }`}>
+                              {isOverdue ? '⚠️ Overdue' : '⏰ Reminder'}
+                            </span>
+                            <span className={`font-mono text-[9px] ${isSelected ? 'text-indigo-250' : 'text-gray-450'}`}>
+                              {log.sentDate}
+                            </span>
+                          </div>
+
+                          <h4 className="font-bold mt-2 truncate leading-tight pl-1 text-[13px]">
+                            {log.bookTitle}
+                          </h4>
+                          <p className={`text-[11px] mt-0.5 truncate pl-1 ${isSelected ? 'text-indigo-150' : 'text-gray-500'}`}>
+                            To: {log.recipientName} ({log.recipientEmail})
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Right Side: Letter Reader envelope detail (7 cols) */}
+                <div className="lg:col-span-7">
+                  {selectedMail ? (
+                    <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-xs animate-fade-in flex flex-col h-full min-h-[400px]">
+                      {/* Email Toolbar Header */}
+                      <div className="bg-gray-55 p-4 border-b border-gray-155 space-y-2 text-left">
+                        <div className="flex justify-between items-center text-gray-450 font-mono text-[10px]">
+                          <span>SECURE TRANSACT SMTP RELAY</span>
+                          <span>SENT-TIME: {selectedMail.sentDate}</span>
+                        </div>
+                        <h3 className="text-sm font-extrabold text-gray-900">{selectedMail.subject}</h3>
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1 pt-1.5 border-t border-gray-200/60 text-[11px]">
+                          <div>
+                            <span className="text-gray-400 font-medium">Recipient Address:</span>
+                            <span className="text-indigo-950 font-bold ml-1">{selectedMail.recipientEmail}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-400 font-medium font-medium">Patron Name:</span>
+                            <span className="text-gray-800 font-bold ml-1">{selectedMail.recipientName}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-400 font-medium">Book Volume:</span>
+                            <span className="text-gray-800 font-semibold ml-1 italic">"{selectedMail.bookTitle}"</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-400 font-medium">Due Date Flag:</span>
+                            <span className="text-red-750 font-mono font-bold ml-1">{selectedMail.dueDate}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Message Content envelope representation */}
+                      <div className="p-6 text-left flex-1 bg-gray-50/20 font-mono text-xs text-gray-800 leading-relaxed max-w-none whitespace-pre-line border-b border-gray-100">
+                        {selectedMail.body}
+                      </div>
+
+                      <div className="p-3 bg-gray-55 border-t border-gray-150 text-[10px] text-gray-400 text-center flex justify-center items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>Signed by Cryptographic Library Key • Athens Network SMTP</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="border border-dashed border-gray-200 rounded-xl bg-gray-55/70 p-12 text-center text-gray-400 flex flex-col items-center justify-center h-full min-h-[400px]">
+                      <Mail className="w-12 h-12 text-gray-300 mb-4 animate-bounce" />
+                      <p className="font-bold text-gray-600 text-sm">No Alert Selected</p>
+                      <p className="text-xs text-gray-400 mt-1 max-w-xs">
+                        Select any generated notification log from the list on the left to read its full administrative envelope payload.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+              </div>
+            ) : (
+              <div className="text-center py-16 border border-dashed border-gray-150 rounded-xl bg-gray-50/50 text-gray-400 text-sm">
+                <Mail className="w-10 h-10 text-gray-300 mx-auto mb-3" />
+                <p className="font-bold text-gray-600">No Sent Alert Logs Registry</p>
+                <p className="text-xs text-gray-400 mt-1 max-w-sm mx-auto">
+                  Advance the library simulated clock date in the header to trigger overdue checkouts! The automatic service will immediately log and transmit notifications here.
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>

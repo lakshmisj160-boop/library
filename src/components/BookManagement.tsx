@@ -26,8 +26,9 @@ export default function BookManagement({ books, issues, onAddBook, onUpdateBook,
   const [publisher, setPublisher] = useState('');
   const [category, setCategory] = useState('Fiction');
   const [quantity, setQuantity] = useState(1);
+  const [availableCount, setAvailableCount] = useState(1);
   const [errorMsg, setErrorMsg] = useState('');
-
+  
   // form element IDs
   const idInputId = useId();
   const nameInputId = useId();
@@ -35,9 +36,22 @@ export default function BookManagement({ books, issues, onAddBook, onUpdateBook,
   const publisherInputId = useId();
   const categoryInputId = useId();
   const quantityInputId = useId();
+  const availableInputId = useId();
 
   // Categories list
-  const presetCategories = ['Fiction', 'Computer Science', 'Science', 'Mathematics', 'Philosophy', 'History', 'Biography'];
+  const presetCategories = [
+    'Programming',
+    'Story',
+    'Comics',
+    'Other New Books',
+    'Fiction',
+    'Computer Science',
+    'Science',
+    'Mathematics',
+    'Philosophy',
+    'History',
+    'Biography'
+  ];
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,6 +76,16 @@ export default function BookManagement({ books, issues, onAddBook, onUpdateBook,
       return;
     }
 
+    if (availableCount < 0) {
+      setErrorMsg('Available count cannot be negative.');
+      return;
+    }
+
+    if (availableCount > quantity) {
+      setErrorMsg('Available copies cannot exceed total quantity.');
+      return;
+    }
+
     const newBook: Book = {
       id: trimmedId,
       name: name.trim(),
@@ -69,8 +93,8 @@ export default function BookManagement({ books, issues, onAddBook, onUpdateBook,
       publisher: publisher.trim(),
       category: category.trim(),
       quantity: quantity,
-      availableCount: quantity,
-      status: 'Available'
+      availableCount: availableCount,
+      status: availableCount > 0 ? 'Available' : 'Out of Stock'
     };
 
     onAddBook(newBook);
@@ -85,6 +109,7 @@ export default function BookManagement({ books, issues, onAddBook, onUpdateBook,
     setPublisher(book.publisher);
     setCategory(book.category);
     setQuantity(book.quantity);
+    setAvailableCount(book.availableCount);
     setErrorMsg('');
   };
 
@@ -100,11 +125,13 @@ export default function BookManagement({ books, issues, onAddBook, onUpdateBook,
     const originalBook = books.find(b => b.id === editingBookId);
     if (!originalBook) return;
 
-    // Calculate active checked out quantity
-    const activeCheckedOut = originalBook.quantity - originalBook.availableCount;
+    if (availableCount < 0) {
+      setErrorMsg('Available count cannot be negative.');
+      return;
+    }
 
-    if (quantity < activeCheckedOut) {
-      setErrorMsg(`Cannot set total quantity to ${quantity} because there are already ${activeCheckedOut} copies currently issued out.`);
+    if (availableCount > quantity) {
+      setErrorMsg('Available copies cannot exceed total quantity.');
       return;
     }
 
@@ -115,8 +142,8 @@ export default function BookManagement({ books, issues, onAddBook, onUpdateBook,
       publisher: publisher.trim(),
       category: category.trim(),
       quantity: quantity,
-      availableCount: quantity - activeCheckedOut,
-      status: (quantity - activeCheckedOut) > 0 ? 'Available' : 'Out of Stock'
+      availableCount: availableCount,
+      status: availableCount > 0 ? 'Available' : 'Out of Stock'
     };
 
     onUpdateBook(updatedBook);
@@ -146,6 +173,7 @@ export default function BookManagement({ books, issues, onAddBook, onUpdateBook,
     setPublisher('');
     setCategory('Fiction');
     setQuantity(1);
+    setAvailableCount(1);
     setErrorMsg('');
   };
 
@@ -190,7 +218,7 @@ export default function BookManagement({ books, issues, onAddBook, onUpdateBook,
         <form
           id="book-form"
           onSubmit={editingBookId ? handleUpdate : handleCreate}
-          className="bg-gray-50 border border-gray-200 rounded-xl p-6 shadow-xs animate-fade-in"
+          className="bg-gradient-to-br from-indigo-50/70 via-white to-purple-50/70 border border-indigo-200/50 rounded-xl p-6 shadow-xs animate-fade-in"
         >
           <div className="flex items-center justify-between border-b border-gray-200 pb-3 mb-4">
             <h3 className="font-medium text-gray-950 flex items-center gap-1.5 text-base">
@@ -206,6 +234,74 @@ export default function BookManagement({ books, issues, onAddBook, onUpdateBook,
               <X className="w-5 h-5" />
             </button>
           </div>
+
+          {!editingBookId && (
+            <div id="quick-autofill-shelf" className="mb-5 p-3 bg-white/70 border border-indigo-100 rounded-lg space-y-2">
+              <span className="text-[10px] font-black uppercase tracking-wider text-indigo-800 block">🚀 Click to Quick-Autofill Examples & Details:</span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setId('B015');
+                    setName('React Design Patterns and Best Practices');
+                    setAuthor('Carlos Santana');
+                    setPublisher('Packt Publishing');
+                    setCategory('Programming');
+                    setQuantity(4);
+                    setAvailableCount(4);
+                  }}
+                  className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md text-xs font-bold text-indigo-900 transition-all cursor-pointer flex items-center gap-1"
+                >
+                  💻 Programming Example
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setId('B020');
+                    setName('The Midnight Library');
+                    setAuthor('Matt Haig');
+                    setPublisher('Viking Books');
+                    setCategory('Story');
+                    setQuantity(5);
+                    setAvailableCount(5);
+                  }}
+                  className="px-2.5 py-1.5 bg-pink-50 hover:bg-pink-100 border border-pink-200 rounded-md text-xs font-bold text-pink-900 transition-all cursor-pointer flex items-center gap-1"
+                >
+                  📖 Story/Novel Example
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setId('B030');
+                    setName('Batman: Year One');
+                    setAuthor('Frank Miller');
+                    setPublisher('DC Comics');
+                    setCategory('Comics');
+                    setQuantity(3);
+                    setAvailableCount(3);
+                  }}
+                  className="px-2.5 py-1.5 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-md text-xs font-bold text-purple-900 transition-all cursor-pointer flex items-center gap-1"
+                >
+                  🦸 Comics Example
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setId('B040');
+                    setName('Organic Chemistry Crash Syllabus');
+                    setAuthor('Prof. David Miller');
+                    setPublisher('Academic Press');
+                    setCategory('Science');
+                    setQuantity(5);
+                    setAvailableCount(5);
+                  }}
+                  className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-md text-xs font-bold text-amber-900 transition-all cursor-pointer flex items-center gap-1"
+                >
+                  🧪 Science/Syllabus Example
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {/* Book ID */}
@@ -299,9 +395,36 @@ export default function BookManagement({ books, issues, onAddBook, onUpdateBook,
                 min="1"
                 placeholder="E.g. 5"
                 value={quantity}
-                onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 0))}
+                onChange={(e) => {
+                  const val = Math.max(1, parseInt(e.target.value) || 0);
+                  setQuantity(val);
+                  // Auto-sync availableCount with total quantity if registering new book to be helpful
+                  if (!editingBookId) {
+                    setAvailableCount(val);
+                  }
+                }}
                 className="w-full px-3 py-2 text-sm bg-white border border-gray-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
+            </div>
+
+            {/* Available Copies */}
+            <div>
+              <label htmlFor={availableInputId} className="block text-xs font-semibold text-gray-700 mb-1.5">
+                Available Copies (On Shelf) <span className="text-red-500">*</span>
+              </label>
+              <input
+                id={availableInputId}
+                type="number"
+                min="0"
+                max={quantity}
+                placeholder="E.g. 3"
+                value={availableCount}
+                onChange={(e) => setAvailableCount(Math.max(0, parseInt(e.target.value) || 0))}
+                className="w-full px-3 py-2 text-sm bg-white border border-gray-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              />
+              <p className="text-[10px] text-gray-500 mt-1 font-medium">
+                Must be greater than or equal to 0 and cannot exceed the total quantity ({quantity}).
+              </p>
             </div>
           </div>
 

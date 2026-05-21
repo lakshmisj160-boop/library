@@ -24,6 +24,9 @@ import BookManagement from './components/BookManagement';
 import UserManagement from './components/UserManagement';
 import IssueReturn from './components/IssueReturn';
 import Reports from './components/Reports';
+import Attendance from './components/Attendance';
+import DigitalLibrary from './components/DigitalLibrary';
+import { processAutomatedEmails } from './utils/notificationService';
 
 // Icons
 import {
@@ -41,7 +44,10 @@ import {
   CreditCard,
   Clock,
   CheckCircle2,
-  CalendarDays
+  CalendarDays,
+  Share2,
+  Sparkles,
+  Mail
 } from 'lucide-react';
 
 interface AuthenticatedUser {
@@ -61,19 +67,40 @@ export default function App() {
   const [users, setUsers] = useState<any[]>([]);
   const [activeSystemDate, setActiveSystemDate] = useState(DEFAULT_CURRENT_DATE);
 
+  // States for automated background emails notification alerts
+  const [sentAlertCount, setSentAlertCount] = useState<number | null>(null);
+  const [sentAlertLogs, setSentAlertLogs] = useState<any[]>([]);
+
   // Librarian Navigation
-  const [adminTab, setAdminTab] = useState<'Catalog' | 'Inventory' | 'Patrons' | 'Circulation' | 'Reports'>('Reports');
+  const [adminTab, setAdminTab] = useState<'Catalog' | 'Inventory' | 'Patrons' | 'Circulation' | 'Reports' | 'Attendance' | 'Digital'>('Reports');
   
   // Student Navigation
-  const [memberTab, setMemberTab] = useState<'Search' | 'MyDues'>('Search');
+  const [memberTab, setMemberTab] = useState<'Search' | 'MyDues' | 'Attendance' | 'Digital'>('Search');
 
   // Load state on mount
   useEffect(() => {
     initializeStorage();
-    setBooks(getBooks());
-    setIssues(getIssues());
-    setUsers(getUsers());
-    setActiveSystemDate(getSystemDate());
+    const curBooks = getBooks();
+    const curIssues = getIssues();
+    const curUsers = getUsers();
+    const curDate = getSystemDate();
+
+    setBooks(curBooks);
+    setIssues(curIssues);
+    setUsers(curUsers);
+    setActiveSystemDate(curDate);
+
+    // Dynamic initial background email notifications scanning
+    const result = processAutomatedEmails(curDate, curIssues, curUsers, curBooks);
+    if (result.sentCount > 0) {
+      setSentAlertCount(result.sentCount);
+      setSentAlertLogs(result.logs);
+      
+      const timer = setTimeout(() => {
+        setSentAlertCount(null);
+      }, 6000);
+      return () => clearTimeout(timer);
+    }
   }, []);
 
   // Update dynamic fines every time system date changes
@@ -85,6 +112,19 @@ export default function App() {
     const updatedIssues = getIssues();
     setIssues(updatedIssues);
     saveIssues(updatedIssues);
+
+    // Call automated email reminder & overdue notice transmission service
+    const curUsers = getUsers();
+    const curBooks = getBooks();
+    const result = processAutomatedEmails(newDate, updatedIssues, curUsers, curBooks);
+    if (result.sentCount > 0) {
+      setSentAlertCount(result.sentCount);
+      setSentAlertLogs(result.logs);
+      
+      setTimeout(() => {
+        setSentAlertCount(null);
+      }, 6000);
+    }
   };
 
   const handleFastForward = (days: number) => {
@@ -185,6 +225,39 @@ export default function App() {
     setSession(null);
   };
 
+  // State for simulated payment processor feedback
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentSuccessMsg, setPaymentSuccessMsg] = useState('');
+
+  // Settle student library dues virtually
+  const handlePaySimulatedFines = () => {
+    if (!session) return;
+    setPaymentLoading(true);
+    setPaymentSuccessMsg('');
+
+    setTimeout(() => {
+      const upIssues = issues.map((iss) => {
+        if (iss.userId === session.id) {
+          return {
+            ...iss,
+            fineAmount: 0
+          };
+        }
+        return iss;
+      });
+
+      setIssues(upIssues);
+      saveIssues(upIssues);
+      setPaymentLoading(false);
+      setPaymentSuccessMsg("Simulated Payment Captured! Rs. " + myTotalFines + " cleared via online gateway.");
+      
+      // Auto-clear success notification
+      setTimeout(() => {
+        setPaymentSuccessMsg('');
+      }, 5000);
+    }, 1800); // Realistic gateway delay
+  };
+
   // Calculate student personal active issues
   const myIssues = session
     ? issues.filter((iss) => iss.userId === session.id && iss.status === 'Issued')
@@ -200,6 +273,31 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-gray-50/50 flex flex-col font-sans">
+      
+      {/* Floating Animated Automated Email Alerts Toast Notification Banner */}
+      {sentAlertCount !== null && sentAlertCount > 0 && (
+        <div className="fixed bottom-6 right-6 z-50 max-w-sm bg-indigo-950 border border-indigo-700 text-white p-4.5 rounded-2xl shadow-xl animate-fade-in flex flex-col gap-2 border-l-4 border-l-emerald-500 overflow-hidden transform hover:scale-102 transition-transform duration-200 text-xs">
+          <div className="flex gap-3">
+            <div className="p-2 bg-emerald-500/20 rounded-xl text-emerald-400 shrink-0 h-9 w-9 flex items-center justify-center">
+              <Mail className="w-5 h-5 animate-pulse" />
+            </div>
+            <div className="space-y-1 text-left">
+              <h4 className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Athenian Automated Sentinel</h4>
+              <p className="text-xs font-bold leading-relaxed">{sentAlertCount} automatic library email notification(s) sent successfully!</p>
+              <p className="text-[10px] text-indigo-200/90 leading-snug">Courtesy reminders & Overdue warning alerts generated for member contact emails.</p>
+            </div>
+          </div>
+          <div className="border-t border-indigo-800/80 mt-1.5 pt-1.5 flex justify-between items-center text-[10px] text-indigo-300 font-mono">
+            <span>Clock Timestamp: {activeSystemDate}</span>
+            <button
+              onClick={() => setSentAlertCount(null)}
+              className="px-2 py-0.5 bg-indigo-800 hover:bg-indigo-750 text-[9px] hover:text-white rounded uppercase tracking-wide cursor-pointer font-bold border border-indigo-700/60"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       
       {/* Header NavBar when Authenticated */}
       {session && (
@@ -347,6 +445,32 @@ export default function App() {
                 >
                   <Users className="w-4 h-4" /> Student Patrons
                 </button>
+
+                {/* Tab 6: Gate Attendance Desk */}
+                <button
+                  id="admin-nav-attendance"
+                  onClick={() => setAdminTab('Attendance')}
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold text-xs uppercase tracking-wider cursor-pointer transition-colors ${
+                    adminTab === 'Attendance'
+                      ? 'bg-indigo-600 text-white font-bold'
+                      : 'text-gray-650 hover:bg-gray-100 hover:text-gray-900'
+                  }`}
+                >
+                  <Clock className="w-4 h-4" /> Gate Attendance Desk
+                </button>
+
+                {/* Tab 7: E-Book & Notes shares */}
+                <button
+                  id="admin-nav-ebooks"
+                  onClick={() => setAdminTab('Digital')}
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold text-xs uppercase tracking-wider cursor-pointer transition-colors ${
+                    adminTab === 'Digital'
+                      ? 'bg-indigo-600 text-white font-bold'
+                      : 'text-gray-650 hover:bg-gray-100 hover:text-gray-900'
+                  }`}
+                >
+                  <Share2 className="w-4 h-4" /> Notes & E-Books
+                </button>
               </div>
 
               {/* Central Panel Layout for select tabs */}
@@ -355,7 +479,15 @@ export default function App() {
                   <Reports books={books} users={users} issues={issues} />
                 )}
                 {adminTab === 'Catalog' && (
-                  <BookSearch books={books} />
+                  <BookSearch 
+                    books={books} 
+                    currentUserId={session.id} 
+                    currentUserName={session.name} 
+                    currentUserRole={session.role}
+                    users={users}
+                    issues={issues}
+                    onIssueBook={handleIssueBook}
+                  />
                 )}
                 {adminTab === 'Inventory' && (
                   <BookManagement
@@ -381,6 +513,20 @@ export default function App() {
                     issues={issues}
                     books={books}
                     onAddUser={handleAddUser}
+                  />
+                )}
+                {adminTab === 'Attendance' && (
+                  <Attendance
+                    currentUserId={session.id}
+                    currentUserName={session.name}
+                    userRole={session.role}
+                  />
+                )}
+                {adminTab === 'Digital' && (
+                  <DigitalLibrary
+                    currentUserId={session.id}
+                    currentUserName={session.name}
+                    userRole={session.role}
                   />
                 )}
               </div>
@@ -452,12 +598,42 @@ export default function App() {
                 >
                   My Checked-Out Books ({myIssues.length})
                 </button>
+                <button
+                  id="student-nav-attendance"
+                  onClick={() => setMemberTab('Attendance')}
+                  className={`py-3 px-5 font-bold text-xs uppercase tracking-wider cursor-pointer border-b-2 -mb-px transition-colors ${
+                    memberTab === 'Attendance'
+                      ? 'border-indigo-600 text-indigo-700'
+                      : 'border-transparent text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  Gate Check-In Desk
+                </button>
+                <button
+                  id="student-nav-digital"
+                  onClick={() => setMemberTab('Digital')}
+                  className={`py-3 px-5 font-bold text-xs uppercase tracking-wider cursor-pointer border-b-2 -mb-px transition-colors ${
+                    memberTab === 'Digital'
+                      ? 'border-indigo-600 text-indigo-700'
+                      : 'border-transparent text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  Notes & E-Books Share
+                </button>
               </div>
 
               {/* Render select tab info */}
               <div className="space-y-6">
                 {memberTab === 'Search' && (
-                  <BookSearch books={books} />
+                  <BookSearch 
+                    books={books} 
+                    currentUserId={session.id} 
+                    currentUserName={session.name} 
+                    currentUserRole={session.role}
+                    users={users}
+                    issues={issues}
+                    onIssueBook={handleIssueBook}
+                  />
                 )}
 
                 {memberTab === 'MyDues' && (
@@ -580,22 +756,77 @@ export default function App() {
                             <span className="font-mono text-gray-800 font-bold ml-1.5">{session.id}</span>
                           </div>
                           <div>
-                            <span className="text-gray-400 font-medium font-medium">Username:</span>
+                            <span className="text-gray-400 font-medium select-none">Username:</span>
                             <span className="text-gray-800 font-semibold ml-1.5">{session.username}</span>
                           </div>
                           <div>
                             <span className="text-gray-400 font-medium">Registered Inbox:</span>
-                            <span className="text-gray-900 font-medium ml-1.5 truncate max-w-44 block">{session.contact}</span>
+                            <span className="text-gray-950 font-medium ml-1.5 truncate max-w-44 block">{session.contact}</span>
                           </div>
                         </div>
                       </div>
 
+                      {/* Online Payment simulation desk */}
+                      <div className="bg-white border border-gray-150 rounded-xl p-5 shadow-xs space-y-3 relative overflow-hidden">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-red-800 bg-red-50/70 border border-red-200/50 px-2 py-0.5 rounded-full w-fit">
+                          <CreditCard className="w-4 h-4 text-rose-600" />
+                          <span>Simulated Fees Gate</span>
+                        </div>
+
+                        {paymentSuccessMsg && (
+                          <div className="p-2.5 bg-emerald-50 border border-emerald-205 text-emerald-805 text-2xs font-bold rounded-lg animate-fade-in leading-relaxed">
+                            {paymentSuccessMsg}
+                          </div>
+                        )}
+
+                        <div className="space-y-1">
+                          <span className="text-2xs uppercase tracking-widest text-gray-400 font-black">Outstanding Fines Balance</span>
+                          <p className="text-2xl font-black text-gray-900 font-mono">Rs. {myTotalFines}</p>
+                        </div>
+
+                        {myTotalFines > 0 ? (
+                          <div className="space-y-3.5 pt-1.5">
+                            <div className="space-y-1">
+                              <span className="text-[10px] text-gray-400 font-bold uppercase">Payment Gateway Method</span>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <button type="button" className="p-1 px-1.5 bg-gray-50 border border-gray-200 hover:border-gray-300 text-[10px] rounded-md font-bold text-gray-600 text-center cursor-pointer">UPI / QR Scan</button>
+                                <button type="button" className="p-1 px-1.5 bg-indigo-50 border border-indigo-200 text-[10px] rounded-md font-bold text-indigo-700 text-center cursor-pointer">Debit/Credit Card</button>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={handlePaySimulatedFines}
+                              disabled={paymentLoading}
+                              className="w-full py-2 bg-indigo-650 hover:bg-slate-700 disabled:bg-indigo-300 text-white text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              {paymentLoading ? (
+                                <>
+                                  <Clock className="w-3.5 h-3.5 animate-spin" />
+                                  <span>Processing secure Rs. {myTotalFines}...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <CreditCard className="w-3.5 h-3.5" />
+                                  <span>Authorize simulated payment</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="p-2.5 bg-emerald-50/40 border border-emerald-150 rounded-lg text-[11px] text-emerald-800 leading-relaxed font-semibold flex items-center gap-1">
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                            <span>No accumulated late fees! Complete status clear.</span>
+                          </div>
+                        )}
+                      </div>
+
                       {/* Policy Guideline */}
                       <div className="bg-indigo-30 mx-auto rounded-xl p-5 border border-indigo-150/70 text-xs text-indigo-950 space-y-3 bg-amber-50/50 border-amber-200">
-                        <h4 className="font-bold flex items-center gap-1 text-[11px] uppercase tracking-wider text-amber-800">
+                        <h4 className="font-bold flex items-center gap-1 text-[11px] uppercase tracking-wider text-amber-805">
                           <CalendarDays className="w-4 h-4" /> Circulation Regulations
                         </h4>
-                        <ul className="list-disc list-inside space-y-1.5 text-amber-900/90 leading-relaxed font-medium">
+                        <ul className="list-disc list-inside space-y-1.5 text-amber-900/90 leading-relaxed font-semibold">
                           <li>Checkouts are approved for up to <span className="font-bold">14 calendar days</span> max.</li>
                           <li>Late check-ins trigger an automatic administrative fine of <span className="font-bold text-red-700">Rs. 10.00 Rs per day</span>.</li>
                           <li>Ensure bookshelves display "Available" status on selected books.</li>
@@ -604,6 +835,22 @@ export default function App() {
                       </div>
                     </div>
                   </div>
+                )}
+
+                {memberTab === 'Attendance' && (
+                  <Attendance
+                    currentUserId={session.id}
+                    currentUserName={session.name}
+                    userRole={session.role}
+                  />
+                )}
+
+                {memberTab === 'Digital' && (
+                  <DigitalLibrary
+                    currentUserId={session.id}
+                    currentUserName={session.name}
+                    userRole={session.role}
+                  />
                 )}
               </div>
             </div>
