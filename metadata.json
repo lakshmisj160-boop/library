@@ -1,6 +1,6 @@
 {
-  "name": "Library Management System",
-  "description": "A comprehensive system for librarians and members to manage book inventories, issue and return records, member profiles, and fine calculations.",
+  "name": "Athens AI Library Agent Suite",
+  "description": "An advanced library system featuring an intelligent Multi-Agent Architecture with 5 specialized AI agents (Librarian, Study Planner, Research Assistant, Admin Analytics, and Attendance Intelligence) calling simulated MCP tools over books, digital materials, and attendance logs.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

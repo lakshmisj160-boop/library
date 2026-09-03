@@ -5,9 +5,10 @@
 
 import { useState } from 'react';
 import { Book, IssueRecord, EmailLog } from '../types';
-import { FileText, Award, DollarSign, Layers, CheckCircle, HelpCircle, User, PieChart as PieIcon, BarChart2, Mail, Clock, TrendingUp, Calendar } from 'lucide-react';
+import { FileText, Award, DollarSign, Layers, CheckCircle, HelpCircle, User, PieChart as PieIcon, BarChart2, Mail, Clock, TrendingUp, Calendar, Download } from 'lucide-react';
 import { getEmailLogs, saveEmailLogs, getSystemDate, computeFine } from '../data';
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Bar } from 'recharts';
+import { jsPDF } from 'jspdf';
 
 interface ReportsProps {
   books: Book[];
@@ -130,16 +131,401 @@ export default function Reports({ books, users, issues }: ReportsProps) {
     .filter(m => m.totalFine > 0)
     .sort((a, b) => b.totalFine - a.totalFine);
 
+  const addPageDecoration = (doc: any, titleStr: string, dateStr: string) => {
+    doc.setDrawColor(220, 225, 230);
+    doc.setLineWidth(0.5);
+    doc.line(15, 12, 195, 12);
+    doc.line(15, 283, 195, 283);
+    
+    doc.setFont('Helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(120, 130, 140);
+    doc.text(`Athens Sentinel Library Registrar • Report Date: ${dateStr}`, 15, 287);
+    doc.text(`Confidential - Automated System Output`, 195, 287, { align: 'right' });
+    
+    doc.setFontSize(7);
+    doc.text(`${titleStr}`, 15, 10);
+  };
+
+  const downloadPDFReport = () => {
+    const doc = new jsPDF();
+    
+    // Page 1: EXECUTIVE BRIEFING
+    // Title Banner
+    doc.setFillColor(15, 23, 42); // slate-900 / dark blue
+    doc.rect(15, 20, 180, 24, 'F');
+    
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(255, 255, 255);
+    doc.text("ATHENS SENTINEL LIBRARY REGISTRATION SYSTEM", 20, 30);
+    
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(190, 200, 210);
+    doc.text(`Official Executive System Report • Archive Date: ${activeSystemDate}`, 20, 38);
+    
+    // Core Metrics Cards Layout
+    doc.setFillColor(248, 250, 252); // slate-50
+    doc.setDrawColor(226, 232, 240); // slate-200
+    doc.setLineWidth(0.5);
+    
+    // Card 1: Books
+    doc.rect(15, 52, 56, 28, 'FD');
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(18);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`${totalBookCount}`, 20, 68);
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text("TOTAL DISK VOLUMES", 20, 60);
+    doc.text(`${books.length} unique titles`, 20, 74);
+    
+    // Card 2: Shared Shelf Available
+    doc.rect(77, 52, 56, 28, 'FD');
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(18);
+    doc.setTextColor(16, 185, 129); // emerald-550
+    doc.text(`${totalAvailableCount}`, 82, 68);
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text("ACTIVE SHELF COPIES", 82, 60);
+    doc.text(`${availPercent}% shelf ratio`, 82, 74);
+    
+    // Card 3: Borrowings & Circulation
+    doc.rect(139, 52, 56, 28, 'FD');
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(18);
+    doc.setTextColor(239, 68, 68); // red-500
+    doc.text(`${totalIssuedCount}`, 144, 68);
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text("VOLUMES OUTSTANDING", 144, 60);
+    doc.text(`${activeOverdueIssues} overdue active`, 144, 74);
+
+    // Administrative Info Grid
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(15, 23, 42);
+    doc.text("ADMINISTRATIVE LEDGER OVERVIEW", 15, 92);
+    
+    // Table content layout for categories
+    doc.setDrawColor(241, 245, 249);
+    doc.line(15, 96, 195, 96);
+    
+    let y = 104;
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text("CATEGORY/GENRE NAME", 18, 100);
+    doc.text("RECORDS", 100, 100);
+    doc.text("ON-SHELF", 130, 100);
+    doc.text("OUTSTANDING", 160, 100);
+    
+    categoryList.forEach((cat) => {
+      doc.setFillColor(255, 255, 255);
+      doc.rect(15, y - 5, 180, 8, 'F');
+      
+      doc.setFont("Helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(30, 41, 59);
+      doc.text(cat.name, 18, y);
+      
+      doc.setFont("Helvetica", "normal");
+      doc.text(`${cat.total}`, 100, y);
+      doc.text(`${cat.avail}`, 130, y);
+      doc.text(`${cat.total - cat.avail}`, 160, y);
+      
+      doc.setDrawColor(241, 245, 249);
+      doc.line(15, y + 3, 195, y + 3);
+      y += 8;
+    });
+
+    // Monetary Section
+    y += 10;
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(15, 23, 42);
+    doc.text("FINANCIAL LIABILITY REGISTRATION", 15, y);
+    
+    y += 4;
+    doc.setDrawColor(226, 232, 240);
+    doc.line(15, y, 195, y);
+    
+    y += 8;
+    doc.setFillColor(254, 242, 242); // light red-50
+    doc.rect(15, y - 5, 180, 18, 'F');
+    
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(153, 27, 27); // deep red
+    doc.text(`Total Cumulative Fines Owed: Rs. ${cumulativeFines}`, 20, y + 2);
+    
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(127, 29, 29);
+    doc.text(`Calculated automatically from ${activeOverdueIssues} outstanding items requiring return dues.`, 20, y + 8);
+
+    addPageDecoration(doc, "SECTION 1 - SYSTEM PERFORMANCE SUMMARY", activeSystemDate);
+
+    // ===================================
+    // Page 2: INVENTORY DETAIL CATALOGUE
+    // ===================================
+    doc.addPage();
+    addPageDecoration(doc, "SECTION 2 - CATALOG INVENTORY RECORD SHEETS", activeSystemDate);
+    
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(15, 23, 42);
+    doc.text("COMPLETE LIBRARY INVENTORY REGISTRY", 15, 24);
+    
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.text(`Listing of all cataloged volumes and operational availability rates.`, 15, 30);
+    
+    // Header for Table
+    doc.setFillColor(30, 41, 59); // dark slate Slate-800
+    doc.rect(15, 36, 180, 8, 'F');
+    
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(255, 255, 255);
+    doc.text("ID", 18, 41.5);
+    doc.text("TITLE / AUTHOR", 35, 41.5);
+    doc.text("CATEGORY", 115, 41.5);
+    doc.text("PUBLISHER", 145, 41.5);
+    doc.text("STATUS", 178, 41.5);
+    
+    let itemY = 48;
+    books.forEach((book, idx) => {
+      // Automatic page break if we exceed standard text boundaries
+      if (itemY > 265) {
+        doc.addPage();
+        addPageDecoration(doc, "SECTION 2 - CATALOG INVENTORY RECORD SHEETS (CONT.)", activeSystemDate);
+        
+        // Re-draw table header
+        doc.setFillColor(30, 41, 59);
+        doc.rect(15, 20, 180, 8, 'F');
+        doc.setFont("Helvetica", "bold");
+        doc.setFontSize(8);
+        doc.setTextColor(255, 255, 255);
+        doc.text("ID", 18, 25.5);
+        doc.text("TITLE / AUTHOR", 35, 25.5);
+        doc.text("CATEGORY", 115, 25.5);
+        doc.text("PUBLISHER", 145, 25.5);
+        doc.text("STATUS", 178, 25.5);
+        
+        itemY = 32;
+      }
+      
+      // Zebra stripe backgrounds
+      if (idx % 2 === 0) {
+        doc.setFillColor(248, 250, 252);
+        doc.rect(15, itemY - 4, 180, 9, 'F');
+      }
+      
+      doc.setFont("Helvetica", "bold");
+      doc.setFontSize(7.5);
+      doc.setTextColor(79, 70, 229); // blue-650
+      doc.text(book.id, 18, itemY + 1.5);
+      
+      // Let's truncate long text to avoid overlapping values
+      const truncName = book.name.length > 44 ? book.name.substring(0, 41) + '...' : book.name;
+      const truncAuthor = book.author.length > 30 ? book.author.substring(0, 27) + '...' : book.author;
+      
+      doc.setFont("Helvetica", "bold");
+      doc.setFontSize(7.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(truncName, 35, itemY);
+      doc.setFont("Helvetica", "normal");
+      doc.setFontSize(6.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`By ${truncAuthor}`, 35, itemY + 3.5);
+      
+      doc.setFont("Helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(30, 41, 59);
+      doc.text(book.category, 115, itemY + 1.5);
+      
+      const truncPub = book.publisher.length > 20 ? book.publisher.substring(0, 18) + '...' : book.publisher;
+      doc.text(truncPub, 145, itemY + 1.5);
+      
+      const isAvailable = book.availableCount > 0;
+      doc.setFont("Helvetica", "bold");
+      doc.setFontSize(7);
+      if (isAvailable) {
+        doc.setTextColor(5, 150, 105); // green
+        doc.text(`${book.availableCount}/${book.quantity} Shelf`, 178, itemY + 1.5);
+      } else {
+        doc.setTextColor(220, 38, 38); // red
+        doc.text("OUT OF STOCK", 178, itemY + 1.5);
+      }
+      
+      itemY += 9.5;
+    });
+
+    // ===================================
+    // Page 3: CIRCULATION RECORD SHEETS
+    // ===================================
+    doc.addPage();
+    addPageDecoration(doc, "SECTION 3 - CIRCULATION CHECKOUT REGISTER AUDIT", activeSystemDate);
+    
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(15, 23, 42);
+    doc.text("ACTIVE CIRCULATION & ISSUES REGISTER", 15, 24);
+    
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.text(`Listing of active or historic borrow events and current overdue fine indexes.`, 15, 30);
+    
+    // Header for Table
+    doc.setFillColor(30, 41, 59); // Slate-800
+    doc.rect(15, 36, 180, 8, 'F');
+    
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(255, 255, 255);
+    doc.text("ISSUE ID", 18, 41.5);
+    doc.text("BOOK", 38, 41.5);
+    doc.text("BORROWER", 100, 41.5);
+    doc.text("DATES (ISSUE / DUE)", 135, 41.5);
+    doc.text("ACCUM. FINE", 175, 41.5);
+    
+    let issueY = 48;
+    issues.forEach((issue, idx) => {
+      // Automatic page break
+      if (issueY > 265) {
+        doc.addPage();
+        addPageDecoration(doc, "SECTION 3 - CIRCULATION CHECKOUT (CONT.)", activeSystemDate);
+        
+        // Re-draw table header
+        doc.setFillColor(30, 41, 59);
+        doc.rect(15, 20, 180, 8, 'F');
+        doc.setFont("Helvetica", "bold");
+        doc.setFontSize(8);
+        doc.setTextColor(255, 255, 255);
+        doc.text("ISSUE ID", 18, 25.5);
+        doc.text("BOOK", 38, 25.5);
+        doc.text("BORROWER", 100, 25.5);
+        doc.text("DATES (ISSUE / DUE)", 135, 25.5);
+        doc.text("ACCUM. FINE", 175, 25.5);
+        
+        issueY = 32;
+      }
+      
+      const bookObj = books.find(b => b.id === issue.bookId);
+      const userObj = users.find(u => u.id === issue.userId);
+      const bookName = bookObj?.name || issue.bookId;
+      const userName = userObj?.name || issue.userId;
+      
+      // Zebra striping
+      if (idx % 2 === 0) {
+        doc.setFillColor(248, 250, 252);
+        doc.rect(15, issueY - 4, 180, 9, 'F');
+      }
+      
+      doc.setFont("Helvetica", "bold");
+      doc.setFontSize(7.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(issue.id, 18, issueY + 1.5);
+      
+      const truncBName = bookName.length > 32 ? bookName.substring(0, 29) + '...' : bookName;
+      doc.setTextColor(15, 23, 42);
+      doc.text(truncBName, 38, issueY + 1.5);
+      
+      const truncUName = userName.length > 20 ? userName.substring(0, 18) + '...' : userName;
+      doc.setFont("Helvetica", "normal");
+      doc.text(`${truncUName} (${issue.userId})`, 100, issueY + 1.5);
+      
+      doc.setFont("Helvetica", "normal");
+      doc.setFontSize(6.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`${issue.issueDate} to ${issue.dueDate}`, 135, issueY + 1.5);
+      
+      doc.setFont("Helvetica", "bold");
+      doc.setFontSize(7.5);
+      if (issue.fineAmount > 0) {
+        doc.setTextColor(185, 28, 28); // red
+        doc.text(`Rs. ${issue.fineAmount}`, 175, issueY + 1.5);
+      } else {
+        doc.setTextColor(5, 150, 105); // green
+        doc.text(`Rs. 0`, 175, issueY + 1.5);
+      }
+      
+      issueY += 9.5;
+    });
+    
+    // Add official digital seal at page 3 bottom if there's space, else add another page
+    if (issueY > 210) {
+      doc.addPage();
+      addPageDecoration(doc, "ORGANIZATIONAL CERTIFICATION & END SIGNATURES", activeSystemDate);
+      issueY = 40;
+    }
+    
+    issueY += 15;
+    doc.setDrawColor(203, 213, 225);
+    doc.line(15, issueY, 195, issueY);
+    
+    issueY += 10;
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(15, 23, 42);
+    doc.text("ORGANIZATIONAL ASSURANCES & SYSTEM INTEGRITY", 15, issueY);
+    
+    issueY += 5;
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text("Athens Sentinel Library Registrars declare that all data contained herein represents real-time operational inventories", 15, issueY);
+    doc.text("audited synchronously on the dates verified below.", 15, issueY + 4);
+    
+    issueY += 16;
+    doc.setDrawColor(148, 163, 184);
+    
+    // Left signature line
+    doc.line(20, issueY, 80, issueY);
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(7.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text("SARAH JENKINS", 20, issueY + 4);
+    doc.setFont("Helvetica", "normal");
+    doc.text("Librarian & Inventory Registrar", 20, issueY + 8);
+    
+    // Right signature line
+    doc.line(130, issueY, 190, issueY);
+    doc.setFont("Helvetica", "bold");
+    doc.text("SYSTEM REGISTER KERNEL", 130, issueY + 4);
+    doc.setFont("Helvetica", "normal");
+    doc.text("Athens Digital Sentinel Engine", 130, issueY + 8);
+    
+    doc.save(`Athens_Library_System_Report_${activeSystemDate}.pdf`);
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-semibold text-gray-900 tracking-tight flex items-center gap-2">
-          <FileText className="w-5 h-5 text-indigo-600" />
-          Library Analytics & Reports Management
-        </h2>
-        <p className="text-xs text-gray-500 mt-0.5">
-          View real-time audits of book availability, active circulations, and financial fine listings
-        </p>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50 p-4 rounded-xl border border-gray-150 shadow-2xs">
+        <div>
+          <h2 className="text-xl font-bold text-gray-950 tracking-tight flex items-center gap-2">
+            <FileText className="w-5 h-5 text-indigo-600" />
+            Library Analytics & Reports Management
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            View real-time audits of book availability, active circulations, and financial fine listings
+          </p>
+        </div>
+        <button
+          type="button"
+          id="btn-download-pdf-report"
+          onClick={downloadPDFReport}
+          className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm transition-all focus:ring-2 focus:ring-indigo-300 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+        >
+          <Download className="w-4 h-4" />
+          Download PDF Report
+        </button>
       </div>
 
       {/* Dashboard Bento Grid Overview Tiles */}
